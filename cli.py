@@ -18,7 +18,8 @@ from rich.panel import Panel
 
 from prompts.instruction import INSTRUCTION_PROMPT
 from tools.patch_agent import PatchEngine
-from simple_llm_client import create_simple_client
+#from simple_llm_client import create_simple_client
+from llm_server.simple_client import create_simple_client
 from utils.workspace_manager import ProjectSpaceHandler
 
 MAX_OUTPUT_TOKENS_PER_TURN = 32768

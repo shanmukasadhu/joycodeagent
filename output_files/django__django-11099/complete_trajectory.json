@@ -1,0 +1,55 @@
+{
+  "instance_id": "django__django-11099",
+  "problem_statement": "UsernameValidator allows trailing newline in usernames\nDescription\n\t\nASCIIUsernameValidator and UnicodeUsernameValidator use the regex \nr'^[\\w.@+-]+$'\nThe intent is to only allow alphanumeric characters as well as ., @, +, and -. However, a little known quirk of Python regexes is that $ will also match a trailing newline. Therefore, the user name validators will accept usernames which end with a newline. You can avoid this behavior by instead using \\A and \\Z to terminate regexes. For example, the validator regex could be changed to\nr'\\A[\\w.@+-]+\\Z'\nin order to reject usernames that end with a newline.\nI am not sure how to officially post a patch, but the required change is trivial - using the regex above in the two validators in contrib.auth.validators.\n",
+  "stages": [
+    {
+      "stage_name": "test_generation",
+      "success": true,
+      "details": {
+        "test_generation_result": {
+          "test_generation_success": true,
+          "test_cases_generated": 3,
+          "test_cases_dir": "/testbed/test_cases",
+          "error": null,
+          "agent_trajectory_saved": false,
+          "agent_trajectory_content": "Failed to capture trajectory"
+        },
+        "pre_validation_result": {
+          "validation_success": true,
+          "test_results": {
+            "test_failure_scenario.py": {
+              "status": "FAILED",
+              "output": "=== Running test_failure_scenario.py with pytest ===\n============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 2 items\n\ntest_cases/test_failure_scenario.py::test_trailing_newline_is_rejected_ascii Running failure scenario: ASCII validator should reject trailing newline...\nFAILED\ntest_cases/test_failure_scenario.py::test_trailing_newline_is_rejected_unicode Running failure scenario: Unicode validator should reject trailing newline...\nFAILED\n\n=================================== FAILURES ===================================\n___________________ test_trailing_newline_is_rejected_ascii ____________________\n\n    def test_trailing_newline_is_rejected_ascii():\n        \"\"\"ASCIIUsernameValidator should reject a username ending with a newline.\"\"\"\n        print(\"Running failure scenario: ASCII validator should reject trailing newline...\")\n        v = ASCIIUsernameValidator()\n        # Expected to fail on buggy code because it doesn't raise ValidationError.\n        with pytest.raises(ValidationError):\n>           v(\"user\\n\")\nE           Failed: DID NOT RAISE <class 'django.core.exceptions.ValidationError'>\n\ntest_cases/test_failure_scenario.py:18: Failed\n__________________ test_trailing_newline_is_rejected_unicode ___________________\n\n    def test_trailing_newline_is_rejected_unicode():\n        \"\"\"UnicodeUsernameValidator should reject a username ending with a newline.\"\"\"\n        print(\"Running failure scenario: Unicode validator should reject trailing newline...\")\n        v = UnicodeUsernameValidator()\n        # Expected to fail on buggy code because it doesn't raise ValidationError.\n        with pytest.raises(ValidationError):\n>           v(\"user\\n\")\nE           Failed: DID NOT RAISE <class 'django.core.exceptions.ValidationError'>\n\ntest_cases/test_failure_scenario.py:28: Failed\n=========================== short test summary info ============================\nFAILED test_cases/test_failure_scenario.py::test_trailing_newline_is_rejected_ascii\nFAILED test_cases/test_failure_scenario.py::test_trailing_newline_is_rejected_unicode\n============================== 2 failed in 0.21s ===============================\n=== Exit code: 1 ===\n",
+              "error": "",
+              "exit_code": 1
+            },
+            "test_happy_path.py": {
+              "status": "PASSED",
+              "output": "=== Running test_happy_path.py with pytest ===\n============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 2 items\n\ntest_cases/test_happy_path.py::test_valid_ascii_usernames Running happy path: ASCII valid usernames accepted...\nPASS: ASCII valid usernames accepted\nPASSED\ntest_cases/test_happy_path.py::test_valid_unicode_usernames Running happy path: Unicode valid usernames accepted...\nPASS: Unicode valid usernames accepted\nPASSED\n\n============================== 2 passed in 0.18s ===============================\n=== Exit code: 0 ===\n",
+              "error": "",
+              "exit_code": 0
+            },
+            "test_edge_case.py": {
+              "status": "PASSED",
+              "output": "=== Running test_edge_case.py with pytest ===\n============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 2 items\n\ntest_cases/test_edge_case.py::test_internal_newline_is_rejected Running edge case: internal newline should be rejected...\nPASS: Internal newline rejected by both validators\nPASSED\ntest_cases/test_edge_case.py::test_trailing_carriage_return_is_rejected Running edge case: trailing carriage return should be rejected...\nPASS: Trailing carriage return rejected by both validators\nPASSED\n\n============================== 2 passed in 0.18s ===============================\n=== Exit code: 0 ===\n",
+              "error": "",
+              "exit_code": 0
+            }
+          },
+          "validation_details": {
+            "failure_test": "PASS",
+            "happy_path_test": "PASS",
+            "edge_case_test": "PASS"
+          },
+          "test_output": "=== Running test_edge_case.py with pytest ===\n============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 2 items\n\ntest_cases/test_edge_case.py::test_internal_newline_is_rejected Running edge case: internal newline should be rejected...\nPASS: Internal newline rejected by both validators\nPASSED\ntest_cases/test_edge_case.py::test_trailing_carriage_return_is_rejected Running edge case: trailing carriage return should be rejected...\nPASS: Trailing carriage return rejected by both validators\nPASSED\n\n============================== 2 passed in 0.18s ===============================\n=== Exit code: 0 ===\n",
+          "error": null
+        },
+        "test_cases_generated": 3,
+        "validation_success": true,
+        "skipped": false
+      },
+      "error_message": null
+    }
+  ],
+  "final_result": null
+}

@@ -292,10 +292,15 @@ class SimpleLLMClient:
             # Call OpenAI API
             kwargs = {
                 "model": self.model_name,
-                "messages": full_messages,
-                "max_tokens": max_tokens,
-                "temperature": temperature
+                "messages": full_messages
             }
+
+            if "gpt-5" in self.model_name.lower():
+                kwargs["max_completion_tokens"] = max_tokens
+                kwargs["temperature"] = 1
+            else:
+                kwargs["max_tokens"] = max_tokens
+                kwargs["temperature"] = temperature
 
             if openai_tools:
                 kwargs["tools"] = openai_tools

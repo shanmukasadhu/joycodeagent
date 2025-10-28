@@ -1,0 +1,81 @@
+[
+  {
+    "instance_id": "django__django-10973",
+    "model_name_or_path": "JoyCode-agent",
+    "model_patch": "diff --git a/django/db/backends/postgresql/client.py b/django/db/backends/postgresql/client.py\nindex 7fca6eff30..d48b8a0248 100644\n--- a/django/db/backends/postgresql/client.py\n+++ b/django/db/backends/postgresql/client.py\n@@ -1,20 +1,12 @@\n import os\n import signal\n import subprocess\n \n-from django.core.files.temp import NamedTemporaryFile\n from django.db.backends.base.client import BaseDatabaseClient\n \n \n-def _escape_pgpass(txt):\n-    \"\"\"\n-    Escape a fragment of a PostgreSQL .pgpass file.\n-    \"\"\"\n-    return txt.replace('\\\\', '\\\\\\\\').replace(':', '\\\\:')\n-\n-\n class DatabaseClient(BaseDatabaseClient):\n     executable_name = 'psql'\n \n     @classmethod\n     def runshell_db(cls, conn_params):\n@@ -32,40 +24,21 @@ class DatabaseClient(BaseDatabaseClient):\n             args += ['-h', host]\n         if port:\n             args += ['-p', str(port)]\n         args += [dbname]\n \n-        temp_pgpass = None\n+        # Prepare environment for subprocess and inject PGPASSWORD if provided.\n+        env = os.environ.copy()\n+        if passwd:\n+            env['PGPASSWORD'] = passwd\n+\n         sigint_handler = signal.getsignal(signal.SIGINT)\n         try:\n-            if passwd:\n-                # Create temporary .pgpass file.\n-                temp_pgpass = NamedTemporaryFile(mode='w+')\n-                try:\n-                    print(\n-                        _escape_pgpass(host) or '*',\n-                        str(port) or '*',\n-                        _escape_pgpass(dbname) or '*',\n-                        _escape_pgpass(user) or '*',\n-                        _escape_pgpass(passwd),\n-                        file=temp_pgpass,\n-                        sep=':',\n-                        flush=True,\n-                    )\n-                    os.environ['PGPASSFILE'] = temp_pgpass.name\n-                except UnicodeEncodeError:\n-                    # If the current locale can't encode the data, let the\n-                    # user input the password manually.\n-                    pass\n             # Allow SIGINT to pass to psql to abort queries.\n             signal.signal(signal.SIGINT, signal.SIG_IGN)\n-            subprocess.check_call(args)\n+            subprocess.run(args, env=env, check=True)\n         finally:\n             # Restore the original SIGINT handler.\n             signal.signal(signal.SIGINT, sigint_handler)\n-            if temp_pgpass:\n-                temp_pgpass.close()\n-                if 'PGPASSFILE' in os.environ:  # unit tests need cleanup\n-                    del os.environ['PGPASSFILE']\n \n     def runshell(self):\n         DatabaseClient.runshell_db(self.connection.get_connection_params())\n",
+    "pre_execution_validation": {
+      "validation_success": true,
+      "test_results": {
+        "test_failure_scenario.py": {
+          "status": "FAILED",
+          "output": "=== Running test_failure_scenario.py with pytest ===\n============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 1 item\n\ntest_cases/test_failure_scenario.py::test_uses_subprocess_run_with_pgpassword Running DatabaseClient.runshell_db with password; expecting subprocess.run + PGPASSWORD...\nFAILED\n\n=================================== FAILURES ===================================\n___________________ test_uses_subprocess_run_with_pgpassword ___________________\n\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f366d968be0>\n\n    def test_uses_subprocess_run_with_pgpassword(monkeypatch):\n        \"\"\"Reproduce and enforce the fix: ensure subprocess.run and PGPASSWORD are used.\n    \n        On the original implementation, this test fails because:\n        - subprocess.check_call is invoked instead of subprocess.run, and\n        - No PGPASSWORD is propagated to the subprocess environment.\n        \"\"\"\n    \n        captured = {}\n    \n        def fake_run(args, check=None, env=None, **kwargs):\n            captured[\"called\"] = True\n            captured[\"args\"] = list(args)\n            captured[\"env\"] = dict(env or {})\n            # Snapshot the process environment as seen by the child at call time.\n            captured[\"os_env_pgpassword\"] = os.environ.get(\"PGPASSWORD\")\n    \n            class Result:\n                returncode = 0\n    \n            return Result()\n    \n        def fail_if_check_call_used(*args, **kwargs):\n            raise AssertionError(\n                \"subprocess.check_call should not be used; expected subprocess.run with PGPASSWORD in env\"\n            )\n    \n        # Patch subprocess to capture calls and avoid actually running psql.\n        monkeypatch.setattr(subprocess, \"run\", fake_run)\n        monkeypatch.setattr(subprocess, \"check_call\", fail_if_check_call_used)\n        # Avoid altering real SIGINT handling during the test.\n        monkeypatch.setattr(signal, \"signal\", lambda *a, **k: None)\n    \n        conn_params = {\n            \"host\": \"localhost\",\n            \"port\": 5432,\n            \"database\": \"mydb\",\n            \"user\": \"myuser\",\n            # Include characters that are problematic for .pgpass and prove env passing works\n            \"password\": r\"p@ss:word\\with\\slashes\",\n        }\n    \n        print(\"Running DatabaseClient.runshell_db with password; expecting subprocess.run + PGPASSWORD...\")\n>       DatabaseClient.runshell_db(conn_params)\n\ntest_cases/test_failure_scenario.py:73: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \ndjango/db/backends/postgresql/client.py:61: in runshell_db\n    subprocess.check_call(args)\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nargs = (['psql', '-U', 'myuser', '-h', 'localhost', '-p', ...],), kwargs = {}\n\n    def fail_if_check_call_used(*args, **kwargs):\n        raise AssertionError(\n>           \"subprocess.check_call should not be used; expected subprocess.run with PGPASSWORD in env\"\n        )\nE       AssertionError: subprocess.check_call should not be used; expected subprocess.run with PGPASSWORD in env\n\ntest_cases/test_failure_scenario.py:54: AssertionError\n=========================== short test summary info ============================\nFAILED test_cases/test_failure_scenario.py::test_uses_subprocess_run_with_pgpassword\n============================== 1 failed in 0.05s ===============================\n=== Exit code: 1 ===\n",
+          "error": "",
+          "exit_code": 1
+        },
+        "test_happy_path.py": {
+          "status": "PASSED",
+          "output": "=== Running test_happy_path.py with pytest ===\n============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 1 item\n\ntest_cases/test_happy_path.py::test_basic_invocation_builds_correct_args Invoking DatabaseClient.runshell_db (happy path)...\nPASS: check_call called with args: ['psql', '-U', 'alice', '-h', 'db.internal', '-p', '6543', 'sampledb']\nPASSED\n\n============================== 1 passed in 0.02s ===============================\n=== Exit code: 0 ===\n",
+          "error": "",
+          "exit_code": 0
+        },
+        "test_edge_case.py": {
+          "status": "PASSED",
+          "output": "=== Running test_edge_case.py with pytest ===\n============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 1 item\n\ntest_cases/test_edge_case.py::test_no_password_does_not_set_pgpassword_or_pgpassfile Invoking DatabaseClient.runshell_db (edge case, empty password)...\nPASS: Edge case with empty password behaved correctly.\nPASSED\n\n============================== 1 passed in 0.02s ===============================\n=== Exit code: 0 ===\n",
+          "error": "",
+          "exit_code": 0
+        }
+      },
+      "validation_details": {
+        "failure_test": "PASS",
+        "happy_path_test": "PASS",
+        "edge_case_test": "PASS"
+      },
+      "test_output": "=== Running test_edge_case.py with pytest ===\n============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 1 item\n\ntest_cases/test_edge_case.py::test_no_password_does_not_set_pgpassword_or_pgpassfile Invoking DatabaseClient.runshell_db (edge case, empty password)...\nPASS: Edge case with empty password behaved correctly.\nPASSED\n\n============================== 1 passed in 0.02s ===============================\n=== Exit code: 0 ===\n",
+      "error": null
+    },
+    "post_execution_validation": {
+      "test_results": {
+        "test_happy_path.py": {
+          "status": "PASSED",
+          "output": "============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 1 item\n\ntest_cases/test_happy_path.py::test_basic_invocation_builds_correct_args Invoking DatabaseClient.runshell_db (happy path)...\nPASS: run called with args: ['psql', '-U', 'alice', '-h', 'db.internal', '-p', '6543', 'sampledb']\nPASSED\n\n============================== 1 passed in 0.02s ===============================\n",
+          "error": "",
+          "exit_code": 0
+        },
+        "test_edge_case.py": {
+          "status": "PASSED",
+          "output": "============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 1 item\n\ntest_cases/test_edge_case.py::test_no_password_does_not_set_pgpassword_or_pgpassfile Invoking DatabaseClient.runshell_db (edge case, empty password)...\nPASS: Edge case with empty password behaved correctly.\nPASSED\n\n============================== 1 passed in 0.02s ===============================\n",
+          "error": "",
+          "exit_code": 0
+        },
+        "test_failure_scenario.py": {
+          "status": "PASSED",
+          "output": "============================= test session starts ==============================\nplatform linux -- Python 3.6.13, pytest-7.0.1, pluggy-1.0.0 -- /opt/miniconda3/envs/testbed/bin/python\ncachedir: .pytest_cache\nrootdir: /testbed\ncollecting ... collected 1 item\n\ntest_cases/test_failure_scenario.py::test_uses_subprocess_run_with_pgpassword Running DatabaseClient.runshell_db with password; expecting subprocess.run + PGPASSWORD...\nPASS: subprocess.run used with PGPASSWORD in environment.\nPASSED\n\n============================== 1 passed in 0.02s ===============================\n",
+          "error": "",
+          "exit_code": 0
+        }
+      },
+      "validation_summary": {
+        "total_tests": 3,
+        "passed_tests": 3,
+        "failed_tests": 0,
+        "success_rate": "100.0%",
+        "quality": "EXCELLENT",
+        "test_summary": {
+          "test_happy_path.py": {
+            "status": "PASSED",
+            "exit_code": 0
+          },
+          "test_edge_case.py": {
+            "status": "PASSED",
+            "exit_code": 0
+          },
+          "test_failure_scenario.py": {
+            "status": "PASSED",
+            "exit_code": 0
+          }
+        },
+        "debug_info": {}
+      }
+    }
+  }
+]

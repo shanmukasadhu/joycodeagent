@@ -57,7 +57,7 @@ def generate_test_cases_in_container(
         from tools.patch_agent import PatchEngine
         from tools.bash_tool import create_docker_bash_tool
         from tools.complete_tool import CompleteTool
-        from simple_llm_client import create_simple_client
+        from llm_server.simple_client import create_simple_client
         from utils.workspace_manager import ProjectSpaceHandler
         import logging
 
